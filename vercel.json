@@ -8,7 +8,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self' 'sha256-q939Xmd9/kvuDjjKt0BBaNxYDK/a+7meHlGjFlHKM54=' 'sha256-4wldem/Mf83rIBLSKs0GWgqxfBjlbg3vykn01mtLeJU=' 'sha256-DDofZBQD5PKRLyMI6QA6zNHRDz2jgORxBfRQNvr67QM='; style-src 'self' 'sha256-gLTdJEAfp3wY2jv3VSU5k48qeOgERmSiBy11OR0shSk=' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'; upgrade-insecure-requests"
+          "value": "default-src 'none'; script-src 'self' 'sha256-q939Xmd9/kvuDjjKt0BBaNxYDK/a+7meHlGjFlHKM54=' 'sha256-4wldem/Mf83rIBLSKs0GWgqxfBjlbg3vykn01mtLeJU=' 'sha256-ix8ImJUiDroauWeN7+GpdI2/CvCXYWGCieIK2rIcPJs='; style-src 'self' 'sha256-uJ6eaIYdXvRiUxrrUjTz/kLDapc+Il1vzvQjUsH/C0Q=' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; worker-src 'self'; upgrade-insecure-requests"
         },
         {
           "key": "Strict-Transport-Security",
@@ -58,6 +58,41 @@
         {
           "key": "Cache-Control",
           "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/icons/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
         }
       ]
     }

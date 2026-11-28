@@ -23,6 +23,8 @@ try{var t=JSON.parse(localStorage.getItem('rumahkas_theme'))||{},m=t.mode||'dark
 <meta name="description" content="RumahKas — catatan dan monitoring arus kas rumah tangga.">
 <title>RumahKas — Arus Kas Keluarga</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f6dfa6'/%3E%3Cstop offset='1' stop-color='%2312b981'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='48' height='48' rx='14' fill='url(%23g)'/%3E%3Cpath d='M11 23 24 12l13 11' fill='none' stroke='%23071210' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M15 21v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V21' fill='none' stroke='%23071210' stroke-width='3.2' stroke-linejoin='round'/%3E%3Cpath d='m19 31 4-4 3 2 4-5' fill='none' stroke='%23071210' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link referrerpolicy="no-referrer" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -784,6 +786,18 @@ tfoot td{font-weight:800;border-top:1px solid var(--line-2);border-bottom:0}
 .theme-opt .tsw{width:28px;height:28px;border-radius:9px}
 .core-r .v small{white-space:normal;max-width:190px;margin-left:auto;line-height:1.35}
 .core-r .nm{line-height:1.3}
+
+/* ============ PWA ============ */
+.inst-banner{display:flex;align-items:center;gap:11px;padding:11px 8px 11px 12px;margin-bottom:12px;border-radius:18px;background:linear-gradient(135deg,rgba(var(--acc-rgb),.16),rgba(var(--h-rgb),.12));border:1px solid rgba(var(--acc-rgb),.35)}
+.inst-banner>div{flex:1;min-width:0}
+.inst-banner b{display:block;font-size:14px}.inst-banner small{font-size:12px;color:var(--muted)}
+.inst-ic .logo{width:38px;height:38px;display:block}
+.inst-banner .icon-btn{width:34px;height:34px}
+.inst-list{display:flex;flex-direction:column;gap:10px}
+.inst-step{display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:14px;background:var(--inset);border:1px solid var(--line)}
+.inst-step b{display:block;font-size:14px;font-weight:600}.inst-step small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+.inst-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0;background:linear-gradient(135deg,var(--gold-2),var(--gold));color:var(--on-acc)}
+.inst-step b b{display:inline;font-weight:800}
 </style>
 </head>
 <body>
@@ -1256,6 +1270,48 @@ function startIdle(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.user){const last=Math.max(lastAct,lsGet('rumahkas_last',0));if(Date.now()-last>CONFIG.IDLE_MIN*60000)logout(true)}});
 
 /* =====================================================================
+   APLIKASI HP (PWA): instal di Android & iPhone, tetap terbuka saat offline
+   ===================================================================== */
+let DEFER_INSTALL=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isAndroid=()=>/android/i.test(navigator.userAgent);
+const canInstall=()=>!isStandalone()&&(!!DEFER_INSTALL||isIOS()||isAndroid());
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();DEFER_INSTALL=e;if(S.user&&(S.page==='dashboard'||S.page==='akun'))render(true)});
+addEventListener('appinstalled',()=>{DEFER_INSTALL=null;lsSet('rumahkas_install_dismiss',1);toast('RumahKas sudah terpasang di HP Anda');if(S.user)render(true)});
+async function doInstall(){
+  if(DEFER_INSTALL){const ev=DEFER_INSTALL;DEFER_INSTALL=null;ev.prompt();try{const r=await ev.userChoice;if(r&&r.outcome==='accepted')lsSet('rumahkas_install_dismiss',1)}catch(e){}if(S.user)render(true);return}
+  installGuide();
+}
+function installGuide(){
+  const ios=isIOS();
+  const steps=ios?[
+    ['🧭','Buka website ini di <b>Safari</b>','Di iPhone, pemasangan paling lancar lewat Safari (iOS 16.4+ juga bisa dari Chrome).'],
+    ['⬆️','Ketuk tombol <b>Bagikan</b>','Ikon kotak dengan panah ke atas, di bagian bawah (atau atas) layar.'],
+    ['➕','Pilih <b>Tambah ke Layar Utama</b>','Gulir daftar menu ke bawah jika belum terlihat.'],
+    ['✅','Ketuk <b>Tambah</b>','Ikon RumahKas muncul di layar utama dan terbuka layar penuh seperti aplikasi.']
+  ]:[
+    ['🌐','Buka website ini di <b>Google Chrome</b>','Bisa juga Samsung Internet atau Edge.'],
+    ['⋮','Ketuk menu <b>titik tiga</b>','Di pojok kanan atas Chrome.'],
+    ['📲','Pilih <b>Instal aplikasi</b>','Di beberapa HP tertulis “Tambahkan ke layar utama”.'],
+    ['✅','Ketuk <b>Instal</b>','RumahKas masuk ke daftar aplikasi dan layar utama HP.']
+  ];
+  openSheet({title:ios?'Pasang di iPhone':'Pasang di Android',body:`<div class="inst-list">${steps.map((s,i)=>`<div class="inst-step"><span class="inst-n">${i+1}</span><div><b>${s[0]} ${s[1]}</b><small>${s[2]}</small></div></div>`).join('')}</div>
+    <div class="note-box mt12">Setelah terpasang, <b>login sekali lagi</b> di dalam aplikasi${ios?' (iPhone memisahkan data aplikasi dari Safari)':''}. Pembaruan website otomatis ikut terpasang — tidak perlu instal ulang.</div>
+    <div class="sheet-foot"><button class="btn primary" data-act="sheet-close">Mengerti</button></div>`});
+}
+const installBanner=()=>(!canInstall()||lsGet('rumahkas_install_dismiss',0)||innerWidth>=1024)?'':
+  `<div class="inst-banner"><span class="inst-ic"><svg class="logo"><use href="#logo"/></svg></span><div><b>Pasang RumahKas di HP</b><small>Buka lebih cepat, layar penuh seperti aplikasi</small></div><button class="btn primary sm" data-act="install">Pasang</button><button class="icon-btn" data-act="install-x" aria-label="Tutup">${ic('x',18)}</button></div>`;
+addEventListener('offline',()=>toast('Anda sedang offline — data belum bisa disinkronkan','err'));
+addEventListener('online',async()=>{toast('Kembali online');if(S.user){try{await loadData();render(true)}catch(e){}}});
+function registerSW(){
+  if(!('serviceWorker' in navigator))return;
+  const okHost=location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+  if(!okHost)return;
+  navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+}
+
+/* =====================================================================
    STATE & PERHITUNGAN
    ===================================================================== */
 const S={user:null,pockets:[],pmap:{},cats:[],cmap:{},tx:[],page:'dashboard',hide:lsGet('rumahkas_hide',false),
@@ -1351,6 +1407,7 @@ async function enter(u){
   buildShell();
   const h=location.hash.slice(1);S.page=PAGES[h]&&(!PAGES[h].admin||isAdmin())?h:'dashboard';
   render();startIdle();
+  const qs=new URLSearchParams(location.search);if(qs.get('action')==='add'){history.replaceState(null,'',location.pathname+location.hash);setTimeout(()=>txForm(),450)}
   Store.subscribe(debounce(async()=>{try{await loadData();render(true)}catch(e){}},500));
 }
 async function logout(idle){
@@ -1598,7 +1655,7 @@ function renderDashboard(){
   const hm=mainByRole('expense','hutang'),hutRows=hm?subsOf(hm.id).map(s=>({s,paid:C.paid[s.id]||0,p:list.filter(t=>t.subcategory_id===s.id).reduce((x,t)=>x+t.amount,0)})).filter(x=>x.paid||x.s.budget):[];
   const recent=S.tx.slice(0,8);
   const coreRow=(icon,name,v,cls,sub)=>`<div class="core-r"><div class="nm"><i>${icon}</i>${name}</div><div class="v num ${cls||''}">${rp(v)}${sub?`<small>${sub}</small>`:''}</div></div>`;
-  return `${periodBar()}<div class="grid dash">
+  return `${installBanner()}${periodBar()}<div class="grid dash">
   <section class="hero">
     <div class="hero-top"><span>${ic('wallet',18)} Net Worth · Kekayaan Bersih</span><button class="icon-btn" data-act="toggle-hide" aria-label="Sembunyikan angka">${ic(hide?'eyeOff':'eye',18)}</button></div>
     <div class="hero-bal num"><small>Rp</small>${mask(fmtN(Math.abs(C.net)))}${C.net<0&&!hide?' <small>(minus)</small>':''}</div>
@@ -1932,6 +1989,7 @@ function renderAkun(){
     ${isAdmin()?`<a href="#setup" data-nav="setup"><span class="mi">${ic('cog',18)}</span><span class="grow">Setup (Budget, Kategori, Pocket, Impor)</span><span class="chev">${ic('chev',18)}</span></a>
     <a href="#pengguna" data-nav="pengguna"><span class="mi">${ic('users',18)}</span><span class="grow">Kelola Pengguna</span><span class="chev">${ic('chev',18)}</span></a>`:''}
     <a href="#laporan" data-nav="laporan"><span class="mi">${ic('report',18)}</span><span class="grow">Laporan &amp; Summary</span><span class="chev">${ic('chev',18)}</span></a>
+    ${!isStandalone()?`<button data-act="install"><span class="mi">📲</span><span class="grow">Pasang Aplikasi di HP</span><span class="chev">${ic('chev',18)}</span></button>`:''}
     <button data-act="pw"><span class="mi">${ic('key',18)}</span><span class="grow">Ubah Kata Sandi</span><span class="chev">${ic('chev',18)}</span></button>
     <button data-act="reload"><span class="mi">${ic('refresh',18)}</span><span class="grow">Muat Ulang Data</span><span class="chev">${ic('chev',18)}</span></button>
     ${DEMO&&isAdmin()?`<button data-act="demo-reset"><span class="mi">${ic('trash',18)}</span><span class="grow">Reset Data Demo</span><span class="chev">${ic('chev',18)}</span></button>`:''}
@@ -2200,7 +2258,9 @@ const ACT={
   'accent':el=>setTheme('accent',el.dataset.v),
   'reload':async()=>{try{await loadData();PROFILES=null;render(true);toast('Data diperbarui')}catch(e){toast(e.message,'err')}},
   'demo-reset':async()=>{if(await confirmBox('Reset data demo?','Semua data demo akan dikembalikan ke contoh awal.','Reset')){DemoStore.reset();await loadData();render(true);toast('Data demo direset')}},
-  'logout':()=>logout()
+  'logout':()=>logout(),
+  'install':()=>doInstall(),
+  'install-x':()=>{lsSet('rumahkas_install_dismiss',1);render(true);toast('Bisa dipasang kapan saja lewat menu Akun')}
 };
 document.addEventListener('click',e=>{
   const n=e.target.closest('[data-nav]');if(n&&S.user){e.preventDefault();closeSheet();if(n.dataset.tab)S.setupTab=n.dataset.tab;go(n.dataset.nav);return}
@@ -2227,7 +2287,7 @@ matchMedia('(max-width:599px)').addEventListener('change',()=>{if(S.user&&S.page
    ===================================================================== */
 (async function boot(){
   hydrateIcons();
-  paintSwatches();applyTheme();$('#yr').textContent=new Date().getFullYear();
+  paintSwatches();applyTheme();registerSW();$('#yr').textContent=new Date().getFullYear();
   try{
     Store.init();
     const last=lsGet('rumahkas_last',0);
