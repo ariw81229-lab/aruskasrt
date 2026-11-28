@@ -798,6 +798,12 @@ tfoot td{font-weight:800;border-top:1px solid var(--line-2);border-bottom:0}
 .inst-step b{display:block;font-size:14px;font-weight:600}.inst-step small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
 .inst-n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;flex-shrink:0;background:linear-gradient(135deg,var(--gold-2),var(--gold));color:var(--on-acc)}
 .inst-step b b{display:inline;font-weight:800}
+
+.idle-set span{display:flex;flex-direction:column}.idle-set small{font-size:12px;color:var(--muted)}
+.idle-seg{display:grid;grid-template-columns:repeat(4,1fr);margin:4px 0 6px}
+.idle-seg button{padding:9px 4px;font-size:12.5px}
+.idle-note{padding:2px 2px 6px;line-height:1.5}
+.sec-list .idle-seg{display:grid;padding:4px;border:1px solid var(--line);border-bottom:1px solid var(--line);margin:4px 0 6px;gap:0}
 </style>
 </head>
 <body>
@@ -1260,14 +1266,20 @@ function lockState(){return lsGet(LOCK_KEY,{fails:0,until:0})}
 function lockRemaining(){return Math.max(0,lockState().until-Date.now())}
 function registerFail(){const s=lockState();s.fails=(s.fails||0)+1;if(s.fails>=5){s.until=Date.now()+Math.min(15,2**(s.fails-5))*60000}lsSet(LOCK_KEY,s);return s}
 function showLock(){const r=lockRemaining(),el=$('#lgLock');if(!el)return;if(r>0){el.classList.remove('hidden');el.textContent=`Terlalu banyak percobaan gagal. Coba lagi dalam ${Math.ceil(r/60000)} menit.`;$('#lgBtn').disabled=true;setTimeout(showLock,15000)}else{el.classList.add('hidden');$('#lgBtn').disabled=false}}
+/* Pengaturan per perangkat: 0 = tetap masuk (tidak pernah keluar otomatis) */
+const IDLE_OPTS=[[15,'15 menit'],[30,'30 menit'],[60,'1 jam'],[0,'Tetap masuk']];
+const idleMin=()=>{const v=lsGet('rumahkas_idle',null);return IDLE_OPTS.some(o=>o[0]===v)?v:CONFIG.IDLE_MIN};
+const idleLabel=()=>{const o=IDLE_OPTS.find(x=>x[0]===idleMin());return o?o[1]:idleMin()+' menit'};
+const idleNote=()=>idleMin()?`Akan keluar sendiri setelah ${idleLabel()} tidak digunakan. Cocok untuk laptop atau perangkat bersama.`:'Tetap masuk sampai Anda menekan “Keluar”. Pastikan HP terkunci dengan PIN, sidik jari, atau Face ID.';
+const idleExpired=()=>{const m=idleMin();if(!m)return false;const last=Math.max(lastAct,lsGet('rumahkas_last',0));return !!last&&Date.now()-last>m*60000};
 let idleTimer=null,lastAct=Date.now();
 function bumpIdle(){lastAct=Date.now();lsSet('rumahkas_last',lastAct)}
 function startIdle(){
   bumpIdle();clearInterval(idleTimer);
-  idleTimer=setInterval(()=>{if(!S.user)return;const last=Math.max(lastAct,lsGet('rumahkas_last',0));if(Date.now()-last>CONFIG.IDLE_MIN*60000){logout(true)}},20000);
+  idleTimer=setInterval(()=>{if(S.user&&idleExpired())logout(true)},20000);
 }
 ['pointerdown','keydown','touchstart','scroll'].forEach(ev=>addEventListener(ev,()=>{if(S.user&&Date.now()-lastAct>5000)bumpIdle()},{passive:true}));
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.user){const last=Math.max(lastAct,lsGet('rumahkas_last',0));if(Date.now()-last>CONFIG.IDLE_MIN*60000)logout(true)}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.user&&idleExpired())logout(true)});
 
 /* =====================================================================
    APLIKASI HP (PWA): instal di Android & iPhone, tetap terbuka saat offline
@@ -1421,7 +1433,7 @@ async function logout(idle){
   try{await Store.logout()}catch(e){}
   S.user=null;S.tx=[];S.cats=[];S.pockets=[];PROFILES=null;IMPORT=null;
   history.replaceState(null,'',location.pathname);$('#lgPass').value='';showLogin();
-  if(idle===true)loginErr(`Sesi berakhir otomatis setelah ${CONFIG.IDLE_MIN} menit tidak aktif. Silakan masuk kembali.`);
+  if(idle===true)loginErr(`Sesi berakhir otomatis setelah ${idleLabel()} tidak digunakan. Silakan masuk kembali. (Bisa diubah di Akun → Keluar otomatis)`);
 }
 
 /* =====================================================================
@@ -2002,7 +2014,9 @@ function renderAkun(){
   </section>
   <section class="card"><div class="card-h"><div><h3>Keamanan</h3><p>${DEMO?'Mode demo — data hanya di perangkat ini':'Terhubung ke database online terenkripsi'}</p></div><span class="sync ${DEMO?'demo':''}"><i></i>${DEMO?'Demo':'Online'}</span></div>
     <div class="sec-list">
-      <div>${ic('clock',16)}<span>Keluar otomatis setelah <b>${CONFIG.IDLE_MIN} menit</b> tidak aktif</span></div>
+      <div class="idle-set">${ic('clock',16)}<span><b>Keluar otomatis</b><small>Berlaku hanya di perangkat ini — tiap HP/laptop bisa berbeda.</small></span></div>
+      <div class="seg idle-seg">${IDLE_OPTS.map(([v,l])=>`<button data-act="idle" data-v="${v}" class="${idleMin()===v?'on':''}">${l}</button>`).join('')}</div>
+      <p class="fs12 muted idle-note" id="idleNote">${idleNote()}</p>
       <div>${ic('lock',16)}<span>Login dikunci sementara setelah 5x salah kata sandi</span></div>
       <div>${ic('shield',16)}<span>Akses data dibatasi per peran langsung di database (Row Level Security)</span></div>
     </div></section>
@@ -2265,6 +2279,9 @@ const ACT={
   'reload':async()=>{try{await loadData();PROFILES=null;render(true);toast('Data diperbarui')}catch(e){toast(e.message,'err')}},
   'demo-reset':async()=>{if(await confirmBox('Reset data demo?','Semua data demo akan dikembalikan ke contoh awal.','Reset')){DemoStore.reset();await loadData();render(true);toast('Data demo direset')}},
   'logout':()=>logout(),
+  'idle':el=>{const v=+el.dataset.v;if(!IDLE_OPTS.some(o=>o[0]===v))return;lsSet('rumahkas_idle',v);bumpIdle();
+    $$('[data-act=idle]').forEach(b=>b.classList.toggle('on',b===el));const n=$('#idleNote');if(n)n.textContent=idleNote();
+    toast(v?`Keluar otomatis setelah ${idleLabel()} tidak digunakan`:'Tetap masuk di perangkat ini')},
   'install':()=>doInstall(),
   'install-x':()=>{lsSet('rumahkas_install_dismiss',1);render(true);toast('Bisa dipasang kapan saja lewat menu Akun')}
 };
@@ -2298,7 +2315,7 @@ matchMedia('(max-width:599px)').addEventListener('change',()=>{if(S.user&&S.page
     Store.init();
     const last=lsGet('rumahkas_last',0);
     let u=await Store.session();
-    if(u&&last&&Date.now()-last>CONFIG.IDLE_MIN*60000){await Store.logout();u=null;showLogin();loginErr('Sesi sebelumnya berakhir karena tidak aktif. Silakan masuk kembali.')}
+    if(u&&idleExpired()){await Store.logout();u=null;showLogin();loginErr('Sesi sebelumnya berakhir karena tidak aktif. Silakan masuk kembali.')}
     else if(u)await enter(u);else showLogin();
   }catch(err){showLogin();loginErr(err.message||String(err))}
   setTimeout(()=>{const sp=$('#splash');if(!sp)return;sp.classList.add('gone');setTimeout(()=>sp.remove(),450)},250);
