@@ -804,6 +804,26 @@ tfoot td{font-weight:800;border-top:1px solid var(--line-2);border-bottom:0}
 .idle-seg button{padding:9px 4px;font-size:12.5px}
 .idle-note{padding:2px 2px 6px;line-height:1.5}
 .sec-list .idle-seg{display:grid;padding:4px;border:1px solid var(--line);border-bottom:1px solid var(--line);margin:4px 0 6px;gap:0}
+
+/* ============ NOMINAL BERTINGKAT (multi-baris) ============ */
+.amt-rows{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.amt-row{display:flex;align-items:baseline;justify-content:center;gap:6px}
+.amt-rp{font-family:'Fraunces',serif;font-size:22px;color:var(--muted)}
+.amt-i{width:auto;min-width:3ch;max-width:100%;field-sizing:content;background:none!important;border:0;box-shadow:none!important;padding:0;text-align:center;font-family:'Fraunces',serif;font-size:36px;font-weight:600;letter-spacing:-.02em}
+.amt-box.income .amt-i{color:var(--c-income)}.amt-box.expense .amt-i{color:var(--c-expense)}.amt-box.in .amt-i{color:var(--c-in)}.amt-box.out .amt-i{color:var(--c-out)}
+.amt-box.multi .amt-rows{max-height:none}
+.amt-box.multi .amt-row{display:grid;grid-template-columns:26px auto minmax(0,1fr) 34px;align-items:center;gap:8px;padding:6px 6px 6px 8px;border-radius:13px;background:var(--input-bg);border:1px solid var(--line);text-align:left}
+.amt-box.multi .amt-row:focus-within{border-color:rgba(var(--acc-rgb),.6);box-shadow:0 0 0 3px rgba(var(--acc-rgb),.12)}
+.amt-box.multi .amt-rp{font-size:15px}
+.amt-box.multi .amt-i{width:100%;field-sizing:fixed;font-size:21px;text-align:right}
+.amt-no{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:800;background:var(--inset);border:1px solid var(--line);color:var(--muted)}
+.amt-x{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--muted)}
+.amt-x:hover{background:rgba(var(--out-rgb),.12);color:var(--c-expense)}
+.amt-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:0;min-height:0;font-size:13px;color:var(--muted);font-weight:600}
+.amt-box.multi .amt-total{margin-top:10px;padding:10px 12px;border-radius:13px;background:rgba(var(--acc-rgb),.08);border:1px dashed rgba(var(--acc-rgb),.4)}
+.amt-total b{font-family:'Fraunces',serif;font-size:22px;color:var(--text)}
+.amt-addrow{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:8px 14px;border-radius:11px;font-size:13px;font-weight:700;color:var(--acc-ink);background:rgba(var(--acc-rgb),.08);border:1px dashed rgba(var(--acc-rgb),.5)}
+.amt-addrow:active{transform:scale(.97)}
 </style>
 </head>
 <body>
@@ -2051,9 +2071,11 @@ function txForm(t,preset,presetRole){
   openSheet({title:edit?'Ubah Transaksi':'Catat Transaksi',body:`<form id="txF" autocomplete="off" novalidate>
     ${recents.length?`<div class="fsec"><div class="flabel">Sering dicatat <small>ketuk untuk isi cepat</small></div><div class="hscroll">${recents.map(r=>{const o=subOf(r)||mainOf(r);return `<button type="button" class="qc" data-quick="${r.id}">${esc(o.icon)} ${esc(o.name)} ${r.pocket_id?pkLogo(S.pmap[r.pocket_id],'s16'):''}</button>`}).join('')}</div></div>`:''}
     <div class="seg type types" id="fType">${TYPE_ORDER.map(v=>`<label><input type="radio" name="type" value="${v}" ${st.type===v?'checked':''} ${edit&&partner?'disabled':''}><span>${TYPES[v].lbl}<small>${TYPES[v].idn}</small></span></label>`).join('')}</div>
-    <div class="amt-box ${st.type}" id="amtBox"><small>Nominal</small><div class="amt-in"><span>Rp</span><input id="amt" inputmode="numeric" placeholder="0" value="${esc(st.raw)}" aria-label="Nominal" maxlength="60"></div>
+    <div class="amt-box ${st.type}" id="amtBox"><small>Nominal</small>
+      <div class="amt-rows" id="amtRows"></div>
       <div class="amt-total num" id="amtTot"></div>
-      <div class="chips">${[10000,20000,50000,100000,500000,1000000].map(v=>`<button type="button" data-add="${v}">+${rpShort(v)}</button>`).join('')}<button type="button" class="op" data-add="op" aria-label="Tambah angka">＋ angka</button><button type="button" data-add="0">Hapus</button></div></div>
+      <button type="button" class="amt-addrow" data-add="op">${ic('plus',16)}Tambah nominal</button>
+      <div class="chips">${[10000,20000,50000,100000,500000,1000000].map(v=>`<button type="button" data-add="${v}">+${rpShort(v)}</button>`).join('')}<button type="button" data-add="0">Hapus semua</button></div></div>
     <div class="fsec"><div class="flabel">Akun / Pocket</div><div id="wPocket"></div></div>
     <div class="dd-row">
       <div class="fsec"><div class="flabel">Kategori</div><div id="wCat"></div></div>
@@ -2066,13 +2088,39 @@ function txForm(t,preset,presetRole){
       <div class="field"><label for="tNote">Catatan</label><input id="tNote" maxlength="300" value="${esc(st.note||'')}" placeholder="opsional"></div></div>
     <div class="sheet-foot">${edit?`<button type="button" class="btn ghost" data-act="sheet-close">Batal</button>`:`<button type="button" class="btn ghost" id="saveMore">+ Lagi</button>`}<button class="btn primary" type="submit">${ic('check',18)}${edit?'Simpan Perubahan':'Simpan'}</button></div>
   </form>`,onMount(w){
-    const amt=$('#amt',w);
+    /* Nominal: satu kolom per angka, tersusun ke bawah, tanpa batas jumlah baris */
+    let rows=[st.raw||''],act=0;
+    const MAXD=13;
+    const fmtD=d=>{d=String(d||'').replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,MAXD);return d?Number(d).toLocaleString('id-ID'):''};
+    const total=()=>rows.reduce((a,v)=>a+(Number(digits(v))||0),0);
+    const focusRow=i=>{const el=$(`.amt-i[data-i="${i==null?act:i}"]`,w);if(el){el.focus();const n=el.value.length;try{el.setSelectionRange(n,n)}catch(e){}}};
+    const upd=()=>{const t=total(),n=rows.filter(v=>digits(v)).length;
+      $('#amtTot',w).innerHTML=rows.length>1?`<span>Total ${n} nominal</span><b>${rp(t)}</b>`:'';
+      $('#amtBox',w).classList.toggle('multi',rows.length>1);budgetHint()};
+    const drawRows=focusIdx=>{const box=$('#amtRows',w),multi=rows.length>1;
+      box.innerHTML=rows.map((v,i)=>`<div class="amt-row">${multi?`<span class="amt-no">${i+1}</span>`:''}<span class="amt-rp">Rp</span><input class="amt-i" data-i="${i}" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="0" value="${esc(v)}" aria-label="Nominal ${i+1}">${multi?`<button type="button" class="amt-x" data-del="${i}" aria-label="Hapus nominal ${i+1}">${ic('x',16)}</button>`:''}</div>`).join('');
+      $$('.amt-i',box).forEach(inp=>{const i=+inp.dataset.i;
+        inp.addEventListener('focus',()=>{act=i});
+        inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&rows.length>1&&i<rows.length-1){e.preventDefault();focusRow(i+1)}});
+        inp.addEventListener('input',()=>{
+          const raw=inp.value;
+          if(/[+]/.test(raw)){ /* user mengetik "+": pecah jadi baris baru di bawahnya */
+            const parts=raw.split('+');rows[i]=fmtD(parts[0]);const rest=parts.slice(1).map(fmtD);
+            rows.splice(i+1,0,...(rest.length?rest:['']));drawRows(i+rest.length);return}
+          const caretDigits=raw.slice(0,inp.selectionStart||raw.length).replace(/\D/g,'').length;
+          const f=fmtD(raw);rows[i]=f;inp.value=f;
+          let pos=0,c=0;while(pos<f.length&&c<caretDigits){if(/\d/.test(f[pos]))c++;pos++}
+          try{inp.setSelectionRange(pos,pos)}catch(e){}
+          upd()});
+      });
+      $$('[data-del]',box).forEach(b=>b.onclick=()=>{const i=+b.dataset.del;rows.splice(i,1);if(!rows.length)rows=[''];act=Math.min(i,rows.length-1);drawRows(act)});
+      upd();if(focusIdx!=null)focusRow(focusIdx)};
+    $$('[data-add]',w).forEach(b=>b.onclick=()=>{const v=b.dataset.add;
+      if(v==='op'){if(rows.length===1&&!digits(rows[0])){focusRow(0);return}rows.push('');act=rows.length-1;drawRows(act);
+        const last=$$('.amt-row',w).pop();if(last)last.scrollIntoView({block:'nearest'});return}
+      if(v==='0'){rows=[''];act=0;drawRows(0);return}
+      const i=Math.min(act,rows.length-1);rows[i]=fmtD((Number(digits(rows[i]))||0)+(+v));drawRows();focusRow(i)});
     const ymNow=()=>($('#tDate',w).value||todayISO()).slice(0,7);
-    const upd=()=>{const tot=parseAmt(amt.value);$('#amtTot',w).textContent=amt.value.includes('+')&&tot?'= '+rp(tot):'';budgetHint()};
-    amt.addEventListener('input',()=>{const end=amt.value.endsWith('+')||amt.value.endsWith('+ ');amt.value=fmtExpr(amt.value)+(end?' + ':'');upd()});
-    $$('[data-add]',w).forEach(b=>b.onclick=()=>{const v=b.dataset.add;if(v==='op'){if(amt.value&&!amt.value.trim().endsWith('+'))amt.value=amt.value.trim()+' + ';amt.focus();return}
-      if(v==='0'){amt.value='';upd();return}const n=+v;const parts=amt.value.split('+').filter(x=>digits(x));
-      amt.value=parts.length>1?fmtExpr(amt.value)+' + '+fmtN(n):fmtN((Number(digits(amt.value))||0)+n);upd()});
     const put=(wrap,html,fn)=>{const box=$(wrap,w);box.innerHTML=html;paintDyn(box);const b=$('.dd',box);if(b)b.onclick=fn};
     /* Pocket */
     const drawPocket=()=>{const p=S.pmap[st.pocket_id],C=calc();
@@ -2098,7 +2146,7 @@ function txForm(t,preset,presetRole){
           onPick:v=>{st.subcategory_id=v;drawSub()}}));
       budgetHint()};
     const budgetHint=()=>{const el=$('#fBud',w),s=S.cmap[st.subcategory_id];if(!s||!s.budget||st.type!=='expense'){el.textContent='';el.className='hint';return}
-      const used=S.tx.filter(x=>x.subcategory_id===s.id&&x.tanggal.startsWith(ymNow())&&x.id!==st.id).reduce((a,x)=>a+x.amount,0)+parseAmt(amt.value);
+      const used=S.tx.filter(x=>x.subcategory_id===s.id&&x.tanggal.startsWith(ymNow())&&x.id!==st.id).reduce((a,x)=>a+x.amount,0)+total();
       const left=s.budget-used;el.className='hint '+(left>=0?'ok':'bad');el.textContent=left>=0?`Sisa budget ${s.name} bulan ini: ${rp(left)}`:`Melebihi budget ${s.name} bulan ini sebesar ${rp(-left)}`};
     /* Ke pocket (transfer / tarik tunai) */
     const drawTo=()=>{const m=S.cmap[st.category_id];const show=!edit&&st.type==='out'&&m&&(m.role==='transfer'||m.role==='tarik_tunai');$('#fToWrap',w).classList.toggle('hidden',!show);
@@ -2111,11 +2159,11 @@ function txForm(t,preset,presetRole){
     $$('input[name=type]',w).forEach(r=>r.onchange=()=>{st.type=r.value;$('#amtBox',w).className='amt-box '+r.value;if(!edit)st.pocket_id=lastPocket(r.value)||st.pocket_id;st.category_id=null;st.subcategory_id=null;drawPocket();drawCat();drawTo()});
     $('#tDate',w).onchange=()=>drawSub();
     $$('[data-quick]',w).forEach(b=>b.onclick=()=>{const r=S.tx.find(x=>x.id===b.dataset.quick);if(!r)return;st.type=r.type;st.category_id=r.category_id;st.subcategory_id=r.subcategory_id;st.pocket_id=r.pocket_id||'';
-      const tr=$(`input[name=type][value=${r.type}]`,w);if(tr)tr.checked=true;$('#amtBox',w).className='amt-box '+r.type;drawPocket();drawCat();drawTo();amt.focus()});
-    drawPocket();drawCat();drawTo();upd();
-    if(!edit&&matchMedia('(min-width:700px)').matches)setTimeout(()=>amt.focus(),200);
+      const tr=$(`input[name=type][value=${r.type}]`,w);if(tr)tr.checked=true;$('#amtBox',w).className='amt-box '+r.type;drawPocket();drawCat();drawTo();focusRow(0)});
+    drawRows();drawPocket();drawCat();drawTo();
+    if(!edit&&matchMedia('(min-width:700px)').matches)setTimeout(()=>focusRow(0),200);
     const save=async(more,btn)=>{
-      const amount=parseAmt(amt.value),m=S.cmap[st.category_id],subs=m?subsOf(m.id):[];
+      const amount=total(),m=S.cmap[st.category_id],subs=m?subsOf(m.id):[];
       if(!(amount>0))return toast('Masukkan nominal transaksi','err');
       if(amount>1e12)return toast('Nominal terlalu besar','err');
       if(!m)return toast('Pilih kategori terlebih dahulu','err');
@@ -2133,7 +2181,7 @@ function txForm(t,preset,presetRole){
           await Store.insertTx(rows,S.user);if(st.pocket_id)lsSet('rumahkas_lastpk_'+st.type,st.pocket_id);
         }
         await loadData();render(true);
-        if(more&&!edit){amt.value='';$('#tNote',w).value='';upd();drawPocket();drawSub();toast('Tersimpan — lanjut catat berikutnya');amt.focus()}
+        if(more&&!edit){rows=[''];act=0;$('#tNote',w).value='';drawRows(0);drawPocket();drawSub();toast('Tersimpan — lanjut catat berikutnya')}
         else{closeSheet();toast(edit?'Transaksi diperbarui':'Transaksi tersimpan')}
       });
     };
