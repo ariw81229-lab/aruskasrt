@@ -1370,18 +1370,29 @@ async function loadData(){
 }
 /* Saldo pocket = Income + In − Expense − Out (rumus Summary Excel).
    Pocket Tabungan (mis. BSI CILLA/UMRAH) dibalik tandanya & tidak dihitung sebagai Cash. */
+/* Efek satu transaksi pada saldo pocket.
+   Pocket biasa  : Income + In − Expense − Out.
+   Pocket Tabungan: Out → Tabungan = SETORAN (+), Out lain/Expense = PENARIKAN (−), Income/In = (+). */
+const pkDelta=(t,p)=>(p&&p.is_saving&&t.type==='out'&&roleOf(t)==='tabungan')?t.amount:TYPES[t.type].sign*t.amount;
 function calc(){
   if(S.calc)return S.calc;
   const bal={},used={};S.pockets.forEach(p=>{bal[p.id]=0;used[p.id]=0});
-  let tab=0;const paid={},tabSub={};
+  let tabOutside=0;const paid={},tabSub={},dep={},wd={};
   for(const t of S.tx){
-    if(t.pocket_id&&bal[t.pocket_id]!==undefined){bal[t.pocket_id]+=TYPES[t.type].sign*t.amount;used[t.pocket_id]++}
-    const r=roleOf(t);
-    if(t.type==='out'&&r==='tabungan'){tab+=t.amount;if(t.subcategory_id)tabSub[t.subcategory_id]=(tabSub[t.subcategory_id]||0)+t.amount}
+    const p=t.pocket_id?S.pmap[t.pocket_id]:null,r=roleOf(t);
+    if(p&&bal[p.id]!==undefined){bal[p.id]+=pkDelta(t,p);used[p.id]++}
+    if(t.type==='out'&&r==='tabungan'){
+      if(t.subcategory_id)tabSub[t.subcategory_id]=(tabSub[t.subcategory_id]||0)+t.amount;
+      if(p&&p.is_saving){const d=dep[p.id]=dep[p.id]||{};const k=t.subcategory_id||'_';d[k]=(d[k]||0)+t.amount}
+      else tabOutside+=t.amount; /* emas/arisan/tanpa pocket, atau disetor dari rekening biasa */
+    }else if(p&&p.is_saving&&(t.type==='out'||t.type==='expense'))wd[p.id]=(wd[p.id]||0)+t.amount;
     if(t.type==='expense'&&r==='hutang'&&t.subcategory_id)paid[t.subcategory_id]=(paid[t.subcategory_id]||0)+t.amount;
   }
-  S.pockets.forEach(p=>{if(p.is_saving)bal[p.id]=-bal[p.id]});
+  /* penarikan dari pocket tabungan mengurangi tujuan tabungan yang paling banyak disetor ke pocket itu */
+  Object.keys(wd).forEach(pid=>{const d=dep[pid];if(!d)return;const top=Object.keys(d).filter(k=>k!=='_').sort((x,y)=>d[y]-d[x])[0];if(top)tabSub[top]=Math.max(0,(tabSub[top]||0)-wd[pid])});
   const cash=S.pockets.filter(p=>!p.is_saving).reduce((a,p)=>a+bal[p.id],0);
+  const savBal=S.pockets.filter(p=>p.is_saving).reduce((a,p)=>a+bal[p.id],0);
+  const tab=tabOutside+savBal;
   const hm=mainByRole('expense','hutang');let hutang=0;
   if(hm)subsOf(hm.id).forEach(s=>{if(s.budget>0)hutang+=Math.max(0,s.budget-(paid[s.id]||0))});
   return S.calc={bal,used,cash,tab,tabSub,paid,hutang,net:cash+tab-hutang};
@@ -1654,8 +1665,8 @@ function netSeries(n=6){
   const hm=mainByRole('expense','hutang'),hs=hm?subsOf(hm.id).filter(x=>x.budget>0):[],cur=thisMonth(),out=[];
   const first=S.tx.reduce((m,t)=>t.tanggal<m?t.tanggal:m,'9999').slice(0,7);
   for(let k=n-1;k>=0;k--){const ym=addMonths(cur,-k);if(ym<first&&k>1)continue;const end=addMonths(ym,1)+'-01';let cash=0,tab=0;const paid={};
-    for(const t of S.tx){if(t.tanggal>=end)continue;const p=S.pmap[t.pocket_id];if(p&&!p.is_saving)cash+=TYPES[t.type].sign*t.amount;
-      const ro=roleOf(t);if(t.type==='out'&&ro==='tabungan')tab+=t.amount;if(t.type==='expense'&&ro==='hutang'&&t.subcategory_id)paid[t.subcategory_id]=(paid[t.subcategory_id]||0)+t.amount}
+    for(const t of S.tx){if(t.tanggal>=end)continue;const p=S.pmap[t.pocket_id];if(p&&!p.is_saving)cash+=TYPES[t.type].sign*t.amount;else if(p)tab+=pkDelta(t,p);
+      const ro=roleOf(t);if(t.type==='out'&&ro==='tabungan'&&!(p&&p.is_saving))tab+=t.amount;if(t.type==='expense'&&ro==='hutang'&&t.subcategory_id)paid[t.subcategory_id]=(paid[t.subcategory_id]||0)+t.amount}
     out.push({ym,v:cash+tab-hs.reduce((a,x)=>a+Math.max(0,x.budget-(paid[x.id]||0)),0)})}
   return out;
 }
@@ -1825,8 +1836,7 @@ function reportMonth(R){
   const bH=budgetOfRole('harian',1),bT=budgetOfRole('tagihan',1);
   // saldo per pocket
   const pkRows=S.pockets.map(p=>{const b=S.tx.filter(t=>t.pocket_id===p.id&&t.tanggal<R.start),i=list.filter(t=>t.pocket_id===p.id);if(!b.length&&!i.length)return null;
-    const sg=p.is_saving?-1:1,aw=sg*net(b),masuk=i.filter(t=>TYPES[t.type].sign>0).reduce((x,t)=>x+t.amount,0),kel=i.filter(t=>TYPES[t.type].sign<0).reduce((x,t)=>x+t.amount,0);
-    return{p,aw,masuk,kel,ak:aw+sg*(masuk-kel)}}).filter(Boolean);
+    const aw=b.reduce((x,t)=>x+pkDelta(t,p),0),ds=i.map(t=>pkDelta(t,p)),masuk=ds.filter(d=>d>0).reduce((x,d)=>x+d,0),kel=-ds.filter(d=>d<0).reduce((x,d)=>x+d,0);return{p,aw,masuk,kel,ak:aw+masuk-kel}}).filter(Boolean);
   let run=awal;const rows=[...list].sort((a,b)=>a.tanggal.localeCompare(b.tanggal)||String(a.created_at).localeCompare(String(b.created_at)));
   return `<div class="rep-sec"><h4>I. Akumulasi Data Inti</h4><div class="ledger">
       <div><span>Pemasukan (Income)</span><b class="num t-income">${rp(K.income)}</b></div>
@@ -1901,7 +1911,7 @@ function setupPocket(){
     <div class="rows">${arr.map(p=>`<div class="rowi">${pkLogo(p,'s44')}<div class="grow"><b>${esc(p.name)}</b><small>${C.used[p.id]||0} transaksi · saldo <span class="num">${rp(C.bal[p.id])}</span></small></div>
       <button class="icon-btn" data-act="pocket-edit" data-id="${p.id}" aria-label="Ubah">${ic('edit',18)}</button><button class="icon-btn danger-ic" data-act="pocket-del" data-id="${p.id}" aria-label="Hapus">${ic('trash',18)}</button></div>`).join('')||'<p class="muted">Belum ada.</p>'}</div></section>`;
   return `<div class="grid two-col">${block(S.pockets.filter(p=>!p.is_saving),'Pocket Cash & Rekening','Dompet, rekening bank & e-wallet — dihitung sebagai Cash')}${block(S.pockets.filter(p=>p.is_saving),'Pocket Tabungan','Rekening khusus tabungan — tidak dihitung sebagai Cash')}</div>
-  <div class="note-box mt12"><b>Cara kerja saldo:</b> Saldo pocket = Income + In − Expense − Out. Untuk <b>Pocket Tabungan</b>, saldo = total dana yang ditabung ke pocket itu (Out → Tabungan), sama seperti di file Excel Anda.</div>`;
+  <div class="note-box mt12"><b>Cara kerja saldo:</b> Pocket biasa = Income + In − Expense − Out. <b>Pocket Tabungan</b> = setoran (<b>Out → Tabungan</b>, In, Income) − penarikan (Out lain seperti Transfer/Tarik Tunai, atau Expense). Total Tabungan = isi semua Pocket Tabungan + tabungan di luar pocket (emas, arisan).</div>`;
 }
 function setupKategori(){
   const tp=S.catType;
