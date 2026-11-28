@@ -855,15 +855,15 @@ tfoot td{font-weight:800;border-top:1px solid var(--line-2);border-bottom:0}
           <b>Mode Demo</b> — data tersimpan di perangkat ini saja. Hubungkan Supabase agar bisa login &amp; sinkron di semua perangkat.
           <div class="demo-chips"><button type="button" data-demo="admin">Isi akun Admin</button><button type="button" data-demo="user">Isi akun User</button></div>
         </div>
-        <form id="loginForm" novalidate autocomplete="on">
+        <form id="loginForm" method="post" action="#" novalidate autocomplete="on">
           <div id="loginErr" class="login-err" role="alert"><span data-ic="alert"></span><span id="loginErrMsg"></span></div>
           <div class="field">
             <label for="lgEmail">Email</label>
-            <div class="inp"><span data-ic="mail"></span><input id="lgEmail" type="email" inputmode="email" autocomplete="username" placeholder="nama@email.com" required></div>
+            <div class="inp"><span data-ic="mail"></span><input id="lgEmail" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nama@email.com" required></div>
           </div>
           <div class="field">
             <label for="lgPass">Kata sandi</label>
-            <div class="inp"><span data-ic="lock"></span><input id="lgPass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+            <div class="inp"><span data-ic="lock"></span><input id="lgPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
               <button type="button" class="eye" id="lgEye" aria-label="Tampilkan kata sandi"><span data-ic="eye"></span></button></div>
           </div>
           <button class="btn primary block" id="lgBtn" type="submit">Masuk <span data-ic="arrowR"></span></button>
@@ -1385,6 +1385,12 @@ function showLogin(){
   setTimeout(()=>{if(matchMedia('(min-width:1024px)').matches)$('#lgEmail').focus()},300);
 }
 function loginErr(msg){const b=$('#loginErr');$('#loginErrMsg').textContent=msg;b.classList.remove('show');void b.offsetWidth;b.classList.toggle('show',!!msg)}
+/* Tawarkan simpan sandi ke pengelola sandi HP/laptop (Google Password Manager, iCloud Keychain).
+   Kolom sandi baru dikosongkan SETELAH form tersembunyi, agar browser sempat membaca isinya. */
+async function offerSavePassword(email,pw,name){
+  try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store){await navigator.credentials.store(new PasswordCredential({id:email,password:pw,name:name||email}))}}catch(e){}
+  setTimeout(()=>{const p=$('#lgPass');if(p&&S.user)p.value=''},1500);
+}
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();loginErr('');
   if(lockRemaining()>0)return showLock();
@@ -1393,7 +1399,7 @@ $('#loginForm').addEventListener('submit',async e=>{
   if(!email||!pw)return loginErr('Email dan kata sandi wajib diisi.');
   if(email.length>200||pw.length>200)return loginErr('Input tidak valid.');
   const btn=$('#lgBtn'),html=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="spin"></span> Memproses…';
-  try{const u=await Store.login(email,pw);lsSet(LOCK_KEY,{fails:0,until:0});$('#lgPass').value='';await enter(u);toast(`${greet()}, ${u.name.split(' ')[0]}!`)}
+  try{const u=await Store.login(email,pw);lsSet(LOCK_KEY,{fails:0,until:0});await enter(u);offerSavePassword(email,pw,u.name);toast(`${greet()}, ${u.name.split(' ')[0]}!`)}
   catch(err){const s=registerFail();loginErr((err.message||String(err))+(s.fails>=3&&s.fails<5?` (${5-s.fails} percobaan lagi sebelum dikunci)`:''));showLock()}
   finally{if(!lockRemaining()){btn.disabled=false}btn.innerHTML=html}
 });
